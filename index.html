@@ -502,10 +502,17 @@ a { color: var(--primary); }
             <!-- Total Balance Card (Directly below Budget) -->
             <div class="card balance-card" id="totalBalanceCard">
               <div class="card-head" style="margin-bottom:4px;">
-                <div class="card-title" style="color:#fff;">💳 ยอดเงินคงเหลือล่าสุด (รวมทุกธนาคาร)</div>
-                <button class="btn btn-sm" id="gotoBanksBtn" style="background:rgba(255,255,255,0.2);color:#fff;">🏦 จัดการธนาคาร</button>
+                <div class="card-title" style="color:#fff;" id="mainBalanceTitle">💳 ยอดเงินคงเหลือหลัก (ที่เลือก)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm" id="selectTotalBanksBtn" style="background:rgba(255,255,255,0.22);color:#fff;">☑️ เลือกบัญชีที่นับ</button>
+                  <button class="btn btn-sm" id="gotoBanksBtn" style="background:rgba(255,255,255,0.18);color:#fff;">🏦 จัดการ</button>
+                </div>
               </div>
               <div class="balance-big" id="totalBalanceVal">฿0</div>
+              <div id="grandTotalRow" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.16);padding:4px 10px;border-radius:999px;font-size:0.82rem;font-weight:700;margin-bottom:8px;">
+                <span>💼 รวมทั้งตัว (ทุกบัญชี):</span>
+                <strong id="grandTotalVal">฿0</strong>
+              </div>
               <div class="muted" id="balanceUpdatedTxt" style="margin-bottom:10px;font-size:0.78rem;">อัปเดตล่าสุด: -</div>
               <div class="bank-chips" id="overviewBankChips"></div>
             </div>
@@ -755,22 +762,18 @@ a { color: var(--primary); }
       <!-- TAB 5: CLOUD & WIDGET -->
       <section class="tab-panel" id="tab-cloud">
         <div class="grid-2">
-          <!-- Firebase Cloud Sync (Room ID style like StudyPlan) -->
+          <!-- Firebase Cloud Sync (Embedded Firebase URL) -->
           <div class="card">
             <div class="card-head">
-              <div class="card-title">☁️ ซิงก์คลาวด์ Firebase (แยกหลายคนด้วย Room ID)</div>
+              <div class="card-title">☁️ ซิงก์คลาวด์ (เชื่อมต่ออัตโนมัติแล้ว)</div>
             </div>
             <div class="muted" style="margin-bottom:10px;">
-              ใช้ลิงก์ Firebase เดียวกันได้ทั้งตัวเอง แฟน และเพื่อน เพียงตั้ง <strong>Room ID</strong> ของใครของมัน (เช่น <code>me_88</code>, <code>fan_99</code>, <code>friend_01</code>) ข้อมูลจะแยกกัน 100%
-            </div>
-            <div class="form-row">
-              <label class="form-label">Firebase Realtime Database URL</label>
-              <input type="text" id="fbUrlInput" class="input" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" />
+              ตั้ง <strong>Room ID</strong> ส่วนตัวของแต่ละคน ข้อมูลจะแยกกันและซิงก์ข้ามเครื่องให้อัตโนมัติ
             </div>
             <div class="form-row">
               <label class="form-label">Room ID ส่วนตัว (ภาษาอังกฤษ/ตัวเลข/ขีดล่าง)</label>
               <div style="display:flex;gap:8px;">
-                <input type="text" id="roomIdInput" class="input" placeholder="เช่น me_88 หรือ fan_99" />
+                <input type="text" id="roomIdInput" class="input" placeholder="กรอก Room ID ส่วนตัว" />
                 <button class="btn btn-primary" id="switchRoomBtn" style="white-space:nowrap;">ใช้ห้องนี้</button>
               </div>
             </div>
@@ -967,10 +970,10 @@ a { color: var(--primary); }
         const parsed = JSON.parse(raw);
         return {
           theme: parsed.theme || "light",
-          firebaseUrl: parsed.firebaseUrl || DEFAULT_FIREBASE_URL,
+          firebaseUrl: DEFAULT_FIREBASE_URL,
           roomId: cleanRoomId(parsed.roomId || "me_88"),
           savedRooms: Array.isArray(parsed.savedRooms) && parsed.savedRooms.length ? parsed.savedRooms : ["me_88"],
-          autoSync: !!parsed.autoSync
+          autoSync: parsed.autoSync !== false
         };
       }
     } catch (e) {}
@@ -979,7 +982,7 @@ a { color: var(--primary); }
       firebaseUrl: DEFAULT_FIREBASE_URL,
       roomId: "me_88",
       savedRooms: ["me_88"],
-      autoSync: false
+      autoSync: true
     };
   })();
 
@@ -1101,6 +1104,14 @@ a { color: var(--primary); }
   // Helpers for Data Queries
   function getBank(id) {
     return data.banks.find(b => b.id === id) || null;
+  }
+
+  function isBankIncluded(b) {
+    return b && b.includeInTotal !== false;
+  }
+
+  function getSelectedBalance() {
+    return data.banks.filter(isBankIncluded).reduce((sum, b) => sum + (Number(b.balance) || 0), 0);
   }
 
   function getTotalBalance() {
@@ -1461,6 +1472,13 @@ a { color: var(--primary); }
           ${colors.map(c => `<button type="button" data-col="${c}" style="width:30px;height:30px;border-radius:50%;background:${c};border:3px solid ${(bank?.color||colors[0])===c?'#111':'transparent'};"></button>`).join("")}
         </div>
       </div>
+      <div class="form-row" style="display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);padding:10px 12px;border-radius:12px;">
+        <div>
+          <div style="font-weight:700;font-size:0.88rem;">นับรวมในยอดหลัก</div>
+          <div class="muted" style="font-size:0.75rem;">ปิดไว้ได้สำหรับบัตร/วอลเล็ตที่ไม่ได้โอนใช้ทั่วไป</div>
+        </div>
+        <input type="checkbox" id="mBankInclude" ${(!bank || bank.includeInTotal !== false) ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--primary);" />
+      </div>
       <div class="btn-row" style="margin-top:14px;">
         <button class="btn btn-primary" id="mSaveBankBtn" style="flex:1;">💾 บันทึก</button>
         ${isEdit && data.banks.length > 1 ? `<button class="btn btn-expense" id="mDelBankBtn">ลบธนาคาร</button>` : ""}
@@ -1478,12 +1496,14 @@ a { color: var(--primary); }
         const bal = sanitizeNumber(body.querySelector("#mBankBal").value);
         if (!name) { showToast("กรุณากรอกชื่อธนาคาร"); return; }
         if (!Number.isFinite(bal)) { showToast("กรุณากรอกยอดเงินเป็นตัวเลข"); return; }
+        const inc = body.querySelector("#mBankInclude").checked;
         if (isEdit) {
           bank.name = name;
           bank.balance = bal;
           bank.color = chosenColor;
+          bank.includeInTotal = inc;
         } else {
-          const nb = { id: uid(), name, balance: bal, color: chosenColor };
+          const nb = { id: uid(), name, balance: bal, color: chosenColor, includeInTotal: inc };
           data.banks.push(nb);
           selectedBankId = nb.id;
         }
@@ -1524,6 +1544,52 @@ a { color: var(--primary); }
         closeModal();
         renderAll();
         showToast(`อัปเดตยอด ${bank.name} เป็น ${fmtMoney(val)} แล้ว`, true);
+      });
+    });
+  }
+
+  // Modal: Select Banks to Include in Main Balance
+  function openSelectBanksModal() {
+    openModal("☑️ เลือกบัญชีที่จะนับในยอดหลัก", `
+      <div class="muted" style="margin-bottom:10px;">ติ๊กเลือกเฉพาะบัญชีที่อยากให้นับเป็น <strong>ยอดหลัก</strong> (ส่วนบัญชีที่ไม่ติ๊กจะยังคงถูกนับอยู่ใน <strong>ยอดรวมทั้งตัว</strong>)</div>
+      <div id="mSelectBanksList" style="margin-bottom:12px;">
+        ${data.banks.map(b => `
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2);margin-bottom:8px;cursor:pointer;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <input type="checkbox" class="m-inc-chk" data-bid="${escHtml(b.id)}" ${isBankIncluded(b) ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--primary);" />
+              <span class="dot" style="background:${escHtml(b.color)};"></span>
+              <span style="font-weight:700;font-size:0.9rem;">${escHtml(b.name)}</span>
+            </div>
+            <strong>${fmtMoney(b.balance)}</strong>
+          </label>
+        `).join("")}
+      </div>
+      <div style="background:var(--primary-soft);color:var(--primary);padding:10px 12px;border-radius:12px;margin-bottom:12px;font-size:0.86rem;font-weight:700;">
+        <div>ยอดหลักที่เลือก: <span id="mPreviewSelBal">${fmtMoney(getSelectedBalance())}</span></div>
+        <div style="opacity:0.85;font-size:0.8rem;margin-top:2px;">รวมทั้งตัว (ทุกบัญชี): ${fmtMoney(getTotalBalance())}</div>
+      </div>
+      <button class="btn btn-primary" id="mSaveSelectBanksBtn" style="width:100%;">💾 บันทึกการเลือก</button>
+    `, (body) => {
+      function updatePreview() {
+        let sum = 0;
+        body.querySelectorAll(".m-inc-chk").forEach(chk => {
+          if (chk.checked) {
+            const b = getBank(chk.dataset.bid);
+            if (b) sum += Number(b.balance) || 0;
+          }
+        });
+        body.querySelector("#mPreviewSelBal").textContent = fmtMoney(sum);
+      }
+      body.querySelectorAll(".m-inc-chk").forEach(chk => chk.addEventListener("change", updatePreview));
+      body.querySelector("#mSaveSelectBanksBtn").addEventListener("click", () => {
+        body.querySelectorAll(".m-inc-chk").forEach(chk => {
+          const b = getBank(chk.dataset.bid);
+          if (b) b.includeInTotal = chk.checked;
+        });
+        saveData(true);
+        closeModal();
+        renderAll();
+        showToast("อัปเดตบัญชีที่นับในยอดหลักแล้ว");
       });
     });
   }
@@ -1643,17 +1709,26 @@ a { color: var(--primary); }
       ? `เหลือใช้ได้อีก ${fmtMoney(rem)} ในเดือนนี้`
       : `เกินงบไปแล้ว ${fmtMoney(Math.abs(rem))}!`;
 
-    // Total Balance Card
-    document.getElementById("totalBalanceVal").textContent = fmtMoney(getTotalBalance());
+    // Total Balance Card (Main Selected + Grand Total)
+    const selCount = data.banks.filter(isBankIncluded).length;
+    const allCount = data.banks.length;
+    document.getElementById("mainBalanceTitle").textContent = selCount === allCount
+      ? "💳 ยอดเงินคงเหลือหลัก (ทุกบัญชี)"
+      : `💳 ยอดเงินคงเหลือหลัก (${selCount}/${allCount} บัญชี)`;
+    document.getElementById("totalBalanceVal").textContent = fmtMoney(getSelectedBalance());
+    document.getElementById("grandTotalVal").textContent = fmtMoney(getTotalBalance());
     document.getElementById("balanceUpdatedTxt").textContent = `อัปเดตล่าสุด: ${data.balanceUpdatedAt || "-"}`;
     const chipsEl = document.getElementById("overviewBankChips");
-    chipsEl.innerHTML = data.banks.map(b => `
-      <button class="bank-chip" data-jumpbank="${escHtml(b.id)}">
-        <span class="dot" style="background:${escHtml(b.color)};"></span>
-        <span>${escHtml(b.name)}</span>
-        <strong>${fmtMoney(b.balance)}</strong>
-      </button>
-    `).join("");
+    chipsEl.innerHTML = data.banks.map(b => {
+      const inc = isBankIncluded(b);
+      return `
+        <button class="bank-chip" data-jumpbank="${escHtml(b.id)}" style="${inc ? '' : 'opacity:0.62;border-style:dashed;'}">
+          <span class="dot" style="background:${escHtml(b.color)};"></span>
+          <span>${escHtml(b.name)}${inc ? '' : ' (ไม่นับ)'}</span>
+          <strong>${fmtMoney(b.balance)}</strong>
+        </button>
+      `;
+    }).join("");
     chipsEl.querySelectorAll("[data-jumpbank]").forEach(btn => {
       btn.addEventListener("click", () => {
         selectedBankId = btn.dataset.jumpbank;
@@ -2082,11 +2157,19 @@ a { color: var(--primary); }
           <div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${pct}%;background:${escHtml(b.color)};"></div></div>
         </div>
       `;
-    }).join("") + `<div style="border-top:1px solid var(--border);padding-top:10px;margin-top:8px;display:flex;justify-content:space-between;font-weight:900;"><span>รวมทุกธนาคาร</span><span>${fmtMoney(totalBal)}</span></div>`;
+    }).join("") + `
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:8px;display:flex;justify-content:space-between;font-weight:800;color:var(--primary);">
+        <span>ยอดหลัก (บัญชีที่เลือก)</span>
+        <span>${fmtMoney(getSelectedBalance())}</span>
+      </div>
+      <div style="padding-top:4px;display:flex;justify-content:space-between;font-weight:900;">
+        <span>รวมทั้งตัว (ทุกบัญชี)</span>
+        <span>${fmtMoney(totalBal)}</span>
+      </div>
+    `;
   }
 
   function renderCloudAndWidget() {
-    document.getElementById("fbUrlInput").value = globalCfg.firebaseUrl || "";
     document.getElementById("roomIdInput").value = globalCfg.roomId || "me_88";
     document.getElementById("autoSyncChk").checked = !!globalCfg.autoSync;
 
@@ -2463,6 +2546,7 @@ Script.complete();`;
     });
   });
 
+  document.getElementById("selectTotalBanksBtn").addEventListener("click", openSelectBanksModal);
   document.getElementById("gotoBanksBtn").addEventListener("click", () => { activeTab = "banks"; renderAll(); });
   document.getElementById("seeAllTxBtn").addEventListener("click", () => { activeTab = "list"; renderAll(); });
   document.getElementById("editBudgetBtn").addEventListener("click", openBudgetModal);
@@ -2628,14 +2712,7 @@ Script.complete();`;
   });
 
   // Cloud & Widget Events
-  document.getElementById("fbUrlInput").addEventListener("change", (e) => {
-    globalCfg.firebaseUrl = cleanFbUrl(e.target.value);
-    saveGlobalCfg();
-    renderCloudAndWidget();
-  });
   document.getElementById("switchRoomBtn").addEventListener("click", () => {
-    globalCfg.firebaseUrl = cleanFbUrl(document.getElementById("fbUrlInput").value);
-    saveGlobalCfg();
     switchRoom(document.getElementById("roomIdInput").value);
   });
   document.getElementById("autoSyncChk").addEventListener("change", (e) => {
@@ -2644,13 +2721,9 @@ Script.complete();`;
     showToast(globalCfg.autoSync ? "เปิด Auto-Sync แล้ว" : "ปิด Auto-Sync แล้ว");
   });
   document.getElementById("pushCloudBtn").addEventListener("click", () => {
-    globalCfg.firebaseUrl = cleanFbUrl(document.getElementById("fbUrlInput").value);
-    saveGlobalCfg();
     pushToCloud(false);
   });
   document.getElementById("pullCloudBtn").addEventListener("click", () => {
-    globalCfg.firebaseUrl = cleanFbUrl(document.getElementById("fbUrlInput").value);
-    saveGlobalCfg();
     pullFromCloud(false);
   });
 
