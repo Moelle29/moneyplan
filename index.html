@@ -1,3 +1,4 @@
+<!-- MoneyPlan v9.0 (8-bit Icon + Embedded Firebase + 2-Col Medium Widget) -->
 <!DOCTYPE html>
 <html lang="th">
 <head>
@@ -870,8 +871,8 @@ a { color: var(--primary); }
               <tr><th>รูปแบบที่ต้องการ</th><th>คำสั่งในช่อง Parameter</th></tr>
             </thead>
             <tbody>
-              <tr><td>รวมทุกธนาคาร</td><td><code>all</code> (หรือปล่อยว่าง)</td></tr>
-              <tr><td>เฉพาะบัญชีที่เลือกนับยอดหลัก</td><td><code>main</code></td></tr>
+              <tr><td>เฉพาะบัญชีที่ติ๊กยอดหลัก (ค่าเริ่มต้น)</td><td><code>main</code> (หรือปล่อยว่าง)</td></tr>
+              <tr><td>รวมทุกธนาคาร (ทั้งตัว)</td><td><code>all</code></td></tr>
               <tr><td>แยกดู 1 ธนาคาร</td><td><code>scb</code> หรือชื่อธนาคาร</td></tr>
               <tr><td>รวม 2–3 ธนาคาร</td><td><code>scb+kplus</code> (คั่นด้วย <code>+</code>)</td></tr>
               <tr><td>เปลี่ยนเป็นโทนสว่าง</td><td>ต่อท้าย <code>-light</code> เช่น <code>main-light</code></td></tr>
@@ -1139,7 +1140,7 @@ a { color: var(--primary); }
   let toastTimer = null;
 
   // Widget Preview State
-  let widgetScope = "all"; // 'all' or bankId
+  let widgetScope = "main"; // 'main', 'all', or bankId
   let widgetMode = "lock"; // 'lock' or 'home'
   let widgetLockStyle = "all"; // 'all', 'circular', 'rectangular', 'inline'
   let widgetHomeSize = "medium"; // 'small', 'medium', 'large'
@@ -1841,8 +1842,12 @@ a { color: var(--primary); }
     if (prevF) filterEl.value = prevF;
 
     const wScopeEl = document.getElementById("widgetScopeSel");
-    wScopeEl.innerHTML = `<option value="all">รวมทุกธนาคาร (${fmtMoney(getTotalBalance())})</option>` +
+    wScopeEl.innerHTML = `<option value="main">เฉพาะที่ติ๊กยอดหลัก (${fmtMoney(getSelectedBalance())})</option>` +
+      `<option value="all">รวมทั้งตัว ทุกธนาคาร (${fmtMoney(getTotalBalance())})</option>` +
       data.banks.map(b => `<option value="${escHtml(b.id)}">${escHtml(b.name)} (${fmtMoney(b.balance)})</option>`).join("");
+    if (widgetScope !== "main" && widgetScope !== "all" && !data.banks.some(b => b.id === widgetScope)) {
+      widgetScope = "main";
+    }
     wScopeEl.value = widgetScope;
   }
 
@@ -2422,9 +2427,19 @@ a { color: var(--primary); }
     let wBal = getTotalBalance();
     let wExp = mTxs.filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount || 0), 0);
     let wInc = mTxs.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
-    if (widgetScope !== "all") {
+    let wDisplayBanks = data.banks;
+    if (widgetScope === "main") {
+      const mainBanks = data.banks.filter(isBankIncluded);
+      wDisplayBanks = mainBanks;
+      wTitle = `ยอดหลัก (${mainBanks.length} บัญชี)`;
+      wBal = mainBanks.reduce((s, b) => s + (Number(b.balance) || 0), 0);
+      const ids = new Set(mainBanks.map(b => b.id));
+      wExp = mTxs.filter(t => t.type === "expense" && ids.has(t.bankId)).reduce((s, t) => s + Number(t.amount || 0), 0);
+      wInc = mTxs.filter(t => t.type === "income" && ids.has(t.bankId)).reduce((s, t) => s + Number(t.amount || 0), 0);
+    } else if (widgetScope !== "all") {
       const b = getBank(widgetScope);
       if (b) {
+        wDisplayBanks = [b];
         wTitle = b.name;
         wBal = b.balance;
         wExp = mTxs.filter(t => t.type === "expense" && t.bankId === b.id).reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -2477,24 +2492,52 @@ a { color: var(--primary); }
       subEl.querySelectorAll("[data-whs]").forEach(b => b.addEventListener("click", () => { widgetHomeSize = b.dataset.whs; renderCloudAndWidget(); }));
       subEl.querySelector("#wThemeToggle").addEventListener("click", () => { widgetHomeTheme = widgetHomeTheme === "dark" ? "light" : "dark"; renderCloudAndWidget(); });
 
-      const topBanks = data.banks.slice(0, 4).map(b => `<div style="display:flex;justify-content:space-between;font-size:0.76rem;margin-top:4px;"><span>• ${escHtml(b.name)}</span><strong>${fmtMoney(b.balance)}</strong></div>`).join("");
+      const topBanks = wDisplayBanks.slice(0, 5).map(b => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:0.73rem;margin-top:4px;"><span style="display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span class="dot" style="width:7px;height:7px;background:${escHtml(b.color)};"></span>${escHtml(b.name.replace(/\s*\(.*?\)/g, ""))}</span><strong style="flex-shrink:0;">${fmtMoney(b.balance)}</strong></div>`).join("");
+      const moreBanksTxt = wDisplayBanks.length > 5 ? `<div style="font-size:0.68rem;opacity:0.65;margin-top:3px;text-align:right;">+ อีก ${wDisplayBanks.length - 5} บัญชี</div>` : "";
       const latestTxs = mTxs.slice(0, 3).map(t => `<div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-top:4px;opacity:0.9;"><span>${escHtml(t.title)}</span><span>${t.type==='income'?'+':'-'}${fmtMoney(t.amount)}</span></div>`).join("");
 
-      areaEl.innerHTML = `
-        <div class="hs-widget hs-${widgetHomeSize} ${widgetHomeTheme}">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;opacity:0.8;font-weight:700;">
-            <span>💸 ${escHtml(wTitle)}</span>
-            <span>${TH_MONTHS[viewMonth]}</span>
+      if (widgetHomeSize === "medium") {
+        areaEl.innerHTML = `
+          <div class="hs-widget hs-medium ${widgetHomeTheme}" style="display:grid;grid-template-columns:1fr 1px 1fr;gap:12px;align-items:stretch;">
+            <div style="display:flex;flex-direction:column;justify-content:space-between;min-width:0;">
+              <div>
+                <div style="font-size:0.72rem;opacity:0.8;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">💸 ${escHtml(wTitle)}</div>
+                <div style="font-size:1.55rem;font-weight:900;margin:5px 0 3px;line-height:1.1;">${fmtMoney(wBal)}</div>
+                <div style="font-size:0.7rem;opacity:0.8;">ใช้ ${fmtMoney(wExp)} / ${fmtMoney(budget)} (${pct}%)</div>
+                <div style="height:5px;border-radius:999px;background:rgba(148,163,184,0.3);margin:6px 0;overflow:hidden;">
+                  <div style="height:100%;width:${pct}%;background:${pct>=100?'#ef4444':'#3b82f6'};"></div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:0.69rem;gap:4px;">
+                <span style="color:#10b981;font-weight:700;">+${fmtMoney(wInc)}</span>
+                <span style="color:#f87171;font-weight:700;">-${fmtMoney(wExp)}</span>
+              </div>
+            </div>
+            <div style="background:rgba(148,163,184,0.28);"></div>
+            <div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
+              <div style="font-size:0.69rem;font-weight:800;opacity:0.7;margin-bottom:2px;">ธนาคารที่เลือก (${wDisplayBanks.length})</div>
+              ${topBanks || '<div style="font-size:0.72rem;opacity:0.6;">ยังไม่ได้เลือกบัญชี</div>'}
+              ${moreBanksTxt}
+            </div>
           </div>
-          <div style="font-size:${widgetHomeSize==='small'?'1.35rem':'1.7rem'};font-weight:900;margin:6px 0 4px;">${fmtMoney(wBal)}</div>
-          <div style="font-size:0.75rem;opacity:0.85;">ใช้เดือนนี้: <strong>${fmtMoney(wExp)}</strong> / งบ ${fmtMoney(budget)}</div>
-          <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.3);margin:8px 0;overflow:hidden;">
-            <div style="height:100%;width:${pct}%;background:${pct>=100?'#ef4444':'#3b82f6'};"></div>
+        `;
+      } else {
+        areaEl.innerHTML = `
+          <div class="hs-widget hs-${widgetHomeSize} ${widgetHomeTheme}">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;opacity:0.8;font-weight:700;">
+              <span>💸 ${escHtml(wTitle)}</span>
+              <span>${TH_MONTHS[viewMonth]}</span>
+            </div>
+            <div style="font-size:${widgetHomeSize==='small'?'1.35rem':'1.7rem'};font-weight:900;margin:6px 0 4px;">${fmtMoney(wBal)}</div>
+            <div style="font-size:0.75rem;opacity:0.85;">ใช้เดือนนี้: <strong>${fmtMoney(wExp)}</strong> / งบ ${fmtMoney(budget)}</div>
+            <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.3);margin:8px 0;overflow:hidden;">
+              <div style="height:100%;width:${pct}%;background:${pct>=100?'#ef4444':'#3b82f6'};"></div>
+            </div>
+            ${widgetHomeSize !== "small" ? `<div style="display:flex;justify-content:space-between;font-size:0.74rem;margin-top:6px;"><span>รายรับ: <strong style="color:#10b981;">${fmtMoney(wInc)}</strong></span><span>รายจ่าย: <strong style="color:#f87171;">${fmtMoney(wExp)}</strong></span></div>` : ""}
+            ${widgetHomeSize === "large" ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.25);"><div style="font-size:0.72rem;font-weight:800;opacity:0.75;">ยอดแต่ละธนาคาร</div>${topBanks}</div><div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.25);"><div style="font-size:0.72rem;font-weight:800;opacity:0.75;">รายการล่าสุด</div>${latestTxs || '<div style="font-size:0.74rem;opacity:0.6;margin-top:4px;">ยังไม่มีรายการ</div>'}</div>` : ""}
           </div>
-          ${widgetHomeSize !== "small" ? `<div style="display:flex;justify-content:space-between;font-size:0.74rem;margin-top:6px;"><span>รายรับ: <strong style="color:#10b981;">${fmtMoney(wInc)}</strong></span><span>รายจ่าย: <strong style="color:#f87171;">${fmtMoney(wExp)}</strong></span></div>` : ""}
-          ${widgetHomeSize === "large" ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.25);"><div style="font-size:0.72rem;font-weight:800;opacity:0.75;">ยอดแต่ละธนาคาร</div>${topBanks}</div><div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.25);"><div style="font-size:0.72rem;font-weight:800;opacity:0.75;">รายการล่าสุด</div>${latestTxs || '<div style="font-size:0.74rem;opacity:0.6;margin-top:4px;">ยังไม่มีรายการ</div>'}</div>` : ""}
-        </div>
-      `;
+        `;
+      }
     }
 
     // Generate Scriptable JS Code
@@ -2505,7 +2548,8 @@ a { color: var(--primary); }
       : (widgetHomeSize === "small" ? "small" : widgetHomeSize === "large" ? "large" : "medium");
 
     renderParamBuilder();
-    document.getElementById("scriptableCodeBox").value = `// MoneyPlan iOS Scriptable Widget (รองรับช่อง Parameter: all, main, scb, scb+kplus, -light, @RoomID)
+    document.getElementById("scriptableCodeBox").value = `// MoneyPlan iOS Scriptable Widget (Medium 2 คอลัมน์: ซ้าย=ยอดรวมที่ติ๊ก | ขวา=รายชื่อธนาคารที่ติ๊ก)
+// ช่อง Parameter: ปล่อยว่าง หรือ main = เฉพาะที่ติ๊กยอดหลัก | all = รวมทุกธนาคาร | scb+kplus = เลือกเอง | -light = โทนสว่าง | @ชื่อห้อง
 const FIREBASE_URL = "${fbUrl}";
 const DEFAULT_ROOM_ID = "${room}";
 const DEFAULT_THEME = "${widgetHomeTheme}";
@@ -2530,15 +2574,19 @@ if (/-light$/i.test(scopePart)) {
 }
 
 const lowerScope = scopePart.toLowerCase();
-const BANK_SCOPES = (!lowerScope || lowerScope === "all")
-  ? ["all"]
-  : (lowerScope === "main" ? ["main"] : scopePart.split(/[+,]/).map(s => s.trim().toLowerCase()).filter(Boolean));
+const BANK_SCOPES = (!lowerScope || lowerScope === "main")
+  ? ["main"]
+  : (lowerScope === "all" ? ["all"] : scopePart.split(/[+,]/).map(s => s.trim().toLowerCase()).filter(Boolean));
 
 const ENDPOINT = FIREBASE_URL.replace(/\\/+$/, "") + "/moneyplan_rooms/" + ROOM_ID + ".json";
 
 function fmt(n) {
   const num = Number(n) || 0;
   return (num < 0 ? "-" : "") + "฿" + Math.abs(num).toLocaleString("th-TH", { maximumFractionDigits: 0 });
+}
+
+function shortBankName(name) {
+  return String(name || "").replace(/\\s*\\(.*?\\)/g, "").trim();
 }
 
 async function fetchData() {
@@ -2583,7 +2631,7 @@ if (BANK_SCOPES[0] === "all") {
   );
   if (matched.length > 0) {
     displayBanks = matched;
-    title = matched.map(b => b.name.replace(/\\s*\\(.*?\\)/g, "")).join(" + ");
+    title = matched.map(b => shortBankName(b.name)).join(" + ");
     balance = matched.reduce((s, b) => s + (Number(b.balance) || 0), 0);
     const ids = new Set(matched.map(b => b.id));
     monthExpense = txs.filter(t => t.type === "expense" && ids.has(t.bankId)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
@@ -2622,39 +2670,138 @@ if (family === "accessoryInline") {
   w.backgroundColor = isDark ? new Color("#0f172a") : new Color("#ffffff");
   const txtColor = isDark ? new Color("#f8fafc") : new Color("#0f172a");
   const mutedColor = isDark ? new Color("#94a3b8") : new Color("#64748b");
+  const dividerColor = isDark ? new Color("#334155") : new Color("#e2e8f0");
   w.setPadding(14, 14, 14, 14);
 
-  const h = w.addText("💸 " + title + " (" + ROOM_ID + ")");
-  h.font = Font.boldSystemFont(12);
-  h.textColor = mutedColor;
-  w.addSpacer(4);
+  if (family === "medium") {
+    // ขนาดกลาง: แบ่ง 2 บล็อกซ้าย-ขวา
+    const mainRow = w.addStack();
+    mainRow.layoutHorizontally();
+    mainRow.centerAlignContent();
 
-  const bTxt = w.addText(fmt(balance));
-  bTxt.font = Font.boldSystemFont(family === "small" ? 22 : 26);
-  bTxt.textColor = txtColor;
-  bTxt.minimumScaleFactor = 0.7;
-  w.addSpacer(4);
+    // บล็อกซ้าย: ยอดรวมที่เลือก + สรุปรายรับรายจ่าย
+    const leftCol = mainRow.addStack();
+    leftCol.layoutVertically();
+    leftCol.size = new Size(146, 0);
 
-  const eTxt = w.addText("ใช้เดือนนี้ " + fmt(monthExpense) + " / " + fmt(budget) + " (" + pct + "%)");
-  eTxt.font = Font.systemFont(11);
-  eTxt.textColor = pct >= 100 ? new Color("#ef4444") : mutedColor;
+    const lh = leftCol.addText("💸 " + title);
+    lh.font = Font.boldSystemFont(11);
+    lh.textColor = mutedColor;
+    lh.lineLimit = 1;
+    leftCol.addSpacer(4);
 
-  if (family !== "small") {
-    w.addSpacer(6);
-    const rTxt = w.addText("รายรับ +" + fmt(monthIncome) + "   รายจ่าย -" + fmt(monthExpense));
-    rTxt.font = Font.boldSystemFont(11);
-    rTxt.textColor = new Color("#10b981");
-  }
-  if (family === "large" && displayBanks.length) {
-    w.addSpacer(10);
-    const bh = w.addText("ยอดแต่ละธนาคาร:");
-    bh.font = Font.boldSystemFont(11);
-    bh.textColor = mutedColor;
-    displayBanks.slice(0, 5).forEach(bk => {
-      const row = w.addText("• " + bk.name + ": " + fmt(bk.balance));
-      row.font = Font.systemFont(11);
-      row.textColor = txtColor;
-    });
+    const lb = leftCol.addText(fmt(balance));
+    lb.font = Font.boldSystemFont(24);
+    lb.textColor = txtColor;
+    lb.minimumScaleFactor = 0.65;
+    lb.lineLimit = 1;
+    leftCol.addSpacer(4);
+
+    const le = leftCol.addText("ใช้ " + fmt(monthExpense) + " / " + fmt(budget) + " (" + pct + "%)");
+    le.font = Font.systemFont(10);
+    le.textColor = pct >= 100 ? new Color("#ef4444") : mutedColor;
+    le.lineLimit = 1;
+    le.minimumScaleFactor = 0.75;
+    leftCol.addSpacer(6);
+
+    const lr = leftCol.addStack();
+    lr.layoutHorizontally();
+    const incT = lr.addText("+" + fmt(monthIncome));
+    incT.font = Font.boldSystemFont(10);
+    incT.textColor = new Color("#10b981");
+    incT.minimumScaleFactor = 0.75;
+    lr.addSpacer(8);
+    const expT = lr.addText("-" + fmt(monthExpense));
+    expT.font = Font.boldSystemFont(10);
+    expT.textColor = new Color("#f87171");
+    expT.minimumScaleFactor = 0.75;
+
+    // เส้นคั่นกลาง
+    mainRow.addSpacer(8);
+    const div = mainRow.addStack();
+    div.size = new Size(1, 118);
+    div.backgroundColor = dividerColor;
+    mainRow.addSpacer(10);
+
+    // บล็อกขวา: รายชื่อธนาคารที่ติ๊กแบบตัวเล็ก
+    const rightCol = mainRow.addStack();
+    rightCol.layoutVertically();
+
+    const rh = rightCol.addText("ธนาคารที่เลือก (" + displayBanks.length + ")");
+    rh.font = Font.boldSystemFont(10);
+    rh.textColor = mutedColor;
+    rightCol.addSpacer(4);
+
+    if (displayBanks.length === 0) {
+      const emptyT = rightCol.addText("ยังไม่ได้เลือกบัญชี");
+      emptyT.font = Font.systemFont(10);
+      emptyT.textColor = mutedColor;
+    } else {
+      displayBanks.slice(0, 5).forEach((bk, idx) => {
+        if (idx > 0) rightCol.addSpacer(3);
+        const row = rightCol.addStack();
+        row.layoutHorizontally();
+        row.centerAlignContent();
+
+        const dot = row.addText("● ");
+        dot.font = Font.systemFont(8);
+        try { dot.textColor = new Color(bk.color || "#3b82f6"); } catch (e) { dot.textColor = new Color("#3b82f6"); }
+
+        const nm = row.addText(shortBankName(bk.name));
+        nm.font = Font.systemFont(10.5);
+        nm.textColor = txtColor;
+        nm.lineLimit = 1;
+        nm.minimumScaleFactor = 0.75;
+
+        row.addSpacer();
+
+        const val = row.addText(fmt(bk.balance));
+        val.font = Font.boldSystemFont(10.5);
+        val.textColor = txtColor;
+        val.lineLimit = 1;
+        val.minimumScaleFactor = 0.75;
+      });
+      if (displayBanks.length > 5) {
+        rightCol.addSpacer(3);
+        const more = rightCol.addText("+ อีก " + (displayBanks.length - 5) + " บัญชี");
+        more.font = Font.systemFont(9);
+        more.textColor = mutedColor;
+      }
+    }
+  } else {
+    // ขนาดเล็ก (small) และ ใหญ่ (large)
+    const h = w.addText("💸 " + title + " (" + ROOM_ID + ")");
+    h.font = Font.boldSystemFont(12);
+    h.textColor = mutedColor;
+    w.addSpacer(4);
+
+    const bTxt = w.addText(fmt(balance));
+    bTxt.font = Font.boldSystemFont(family === "small" ? 22 : 26);
+    bTxt.textColor = txtColor;
+    bTxt.minimumScaleFactor = 0.7;
+    w.addSpacer(4);
+
+    const eTxt = w.addText("ใช้เดือนนี้ " + fmt(monthExpense) + " / " + fmt(budget) + " (" + pct + "%)");
+    eTxt.font = Font.systemFont(11);
+    eTxt.textColor = pct >= 100 ? new Color("#ef4444") : mutedColor;
+
+    if (family === "large") {
+      w.addSpacer(6);
+      const rTxt = w.addText("รายรับ +" + fmt(monthIncome) + "   รายจ่าย -" + fmt(monthExpense));
+      rTxt.font = Font.boldSystemFont(11);
+      rTxt.textColor = new Color("#10b981");
+      if (displayBanks.length) {
+        w.addSpacer(10);
+        const bh = w.addText("ยอดแต่ละธนาคาร:");
+        bh.font = Font.boldSystemFont(11);
+        bh.textColor = mutedColor;
+        displayBanks.slice(0, 6).forEach(bk => {
+          const row = w.addText("• " + shortBankName(bk.name) + ": " + fmt(bk.balance));
+          row.font = Font.systemFont(11);
+          row.textColor = txtColor;
+        });
+      }
+    }
   }
 }
 
